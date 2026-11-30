@@ -187,7 +187,8 @@ shipped into a governed app, that nobody approved.
 
 **An app's own icon is different.** That is the app's identity, not the company's, so you may
 design one. If the org has an `icon`-role asset, copy it to `.greenlight/icon.svg` so the app gets
-a branded dashboard tile; if it has none, design an app icon rather than skipping it.
+a branded dashboard tile; if it has none, design an app icon rather than skipping it (the
+[app-icon skill](../app-icon/SKILL.md) owns how).
 
 Fetch the bytes and **commit the file into the repo** (`public/logo.svg`). The download URL
 expires — it is a fetch handle, never something the deployed app references. The CLI does fetch,
@@ -309,7 +310,7 @@ fallback and blocks for five minutes, which wedges you on any machine with no br
 | See a deployed app in a browser (render, click, screenshot)   | `getAppPreviewUrl`                                                        | `preview --app <id>`                            |
 | Share / unshare app ownership                                 | `addCoOwner` / `removeCoOwner`                                            | `share` / `unshare`                             |
 | Report platform friction to the Greenlight team               | `submitFeedback`                                                          | `feedback --category <c> --title "…"`           |
-| Re-read this Skill (not loaded, or lost after compaction)     | `getBuilderSkill`                                                         | `skill` / `skill show [--name <skill>]`         |
+| Re-read this Skill (not loaded, or lost after compaction)     | `getBuilderSkill`                                                         | `skill` / `skill show [<skill>]`                |
 
 CLI-only helpers: `greenlight doctor`, `greenlight whoami`, `greenlight logout`. Recover flag
 detail from `greenlight help` or `greenlight <command> --help` — never guess.
@@ -435,19 +436,14 @@ How to contribute, coding standards, PR process.
 
 Adapt package-manager commands to the stack you chose; keep the section headings.
 
-**A default dashboard icon.** Every new app ships with `.greenlight/icon.svg` — you author it in
-step 2 above, the same way you author `README.md`, without being asked. Make it simple, distinct,
-tasteful, and reflective of what the app does; legible at dashboard-tile size matters more than
-detail. Draw it full-bleed: the background fills the whole square edge to edge, with no rounded
-corners (`rx`) and no outer margin. The dashboard rounds the corners itself, and a pre-rounded
-icon shows mismatched corners. Hard constraints Greenlight validates at deploy: square (square
-`viewBox` or square `width`/`height`), at least **120×120** logical size, at most **64 KiB**, no
-`<script>`, event-handler attributes, `<foreignObject>`, or external/remote references (no `http(s)`/`//`
-`href` or `url()`); SVG only at MVP, authored deterministically as text. Omitting the file is
-normal — the `/apps` dashboard tile falls back to the generated monogram — and an invalid file is
-ignored rather than failing the deploy; those are the only two "no icon" outcomes, not something to
-ask the user about. The only reason to skip authoring one is the user proactively saying they don't
-want an icon.
+**A default dashboard icon.** Every new app ships with `.greenlight/icon.svg`. You author it in
+step 2 above, the same way you author `README.md`, without being asked. Read the
+[app-icon skill](../app-icon/SKILL.md) in full first: it owns the org-colour lookup, the drawing
+recipe (one symbol, no text, full-bleed background), the checks Greenlight runs at deploy, and how
+to look at the icon at tile size before you commit it. Omitting the file is normal (the dashboard
+tile falls back to a letter monogram) and an invalid file is ignored rather than failing the
+deploy; neither is something to ask the user about. The only reason to skip authoring one is the
+user proactively saying they don't want an icon.
 
 For any shipping change, copy this checklist and check items off as you go — it exists to stop the
 two most-skipped steps (showing the user before shipping, and verifying after deploy):
@@ -1245,6 +1241,8 @@ Use these tools together:
   to the deployed app as you and returns status, headers, body, timing, and whether the request
   reached the app. Use it to assert the exact API or server behavior requested; request headers and
   bodies on the CLI come from `--headers-file` / `--body-file` (`-` for stdin), never argv.
+  The body is capped at 256 KiB and `truncated: true` says it was cut: use `curlApp` for API routes,
+  and a browser session (below) for whole-page HTML, because a large page will be truncated.
   Platform admins may use `as_user` / `--as-user` to reproduce another same-org user's view; the
   selected user must still have access to the app. On `app.unreachable`, inspect `details.hit_app`, then check
   `getAppDiagnostics` and `getLogs` before retrying; other roles must not impersonate.

@@ -17060,7 +17060,7 @@ async function resolvePayload(parsed, spec, deps = {}) {
       return { [spec.field]: value };
     } catch (err) {
       if (err instanceof CliError) throw err;
-      throw payloadReadError(spec, err);
+      throw payloadReadError(spec, file, err);
     }
   }
   if (!spec.required) return {};
@@ -17111,13 +17111,10 @@ function payloadEmptyError(spec) {
   err.details = { field: spec.field };
   return err;
 }
-function payloadReadError(spec, cause) {
-  const detail = cause instanceof Error ? cause.message : String(cause);
-  const err = new CliError(
-    `Could not read --${spec.fileFlag}: ${detail}`,
-    "validation.body_invalid",
-    2
-  );
+function payloadReadError(spec, path, cause) {
+  const flag = `--${spec.fileFlag}`;
+  const message2 = cause?.code === "ENOENT" ? `No file at '${path}'. Pass ${flag} <path> to read a file, or ${flag} - to read stdin.` : `Could not read ${flag}: ${cause instanceof Error ? cause.message : String(cause)}`;
+  const err = new CliError(message2, "validation.body_invalid", 2);
   err.details = { field: spec.fileFlag };
   return err;
 }
@@ -18104,7 +18101,8 @@ var userEmailRequired = {
 };
 var skillShowSpec = {
   tool: "getBuilderSkill",
-  summary: "Print the universal Greenlight Builder Skill markdown (core, or a focused skill by name).",
+  summary: "Print the universal Greenlight Builder Skill markdown (core, or a focused skill by name). An unknown name lists the available ones.",
+  positional: ["name"],
   flags: {
     name: {
       field: "skill",
