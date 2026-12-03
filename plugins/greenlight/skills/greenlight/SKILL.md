@@ -1164,18 +1164,10 @@ short-lived token from `getRepoAccess({ app_id })`. **Don't reach for the `gh` C
 API:** your session usually isn't logged into them, so they fail and waste a turn — and the
 governed change request (opening and merging the PR) goes through MCP regardless.
 
-For a plain clone, `greenlight repo clone --app <id> [--dir <dir>]` does it in one step with a
-freshly minted token (never printed). For branch/commit/push work, `getRepoAccess({ app_id })`
-returns a ready-to-run `clone_command` and `authenticated_clone_url`, plus the raw `token` and a
-token-less `clone_url`. The token is a GitHub App installation token — it goes in the URL as the
-`x-access-token` user, not a header or bare password:
-
-```bash
-git clone https://x-access-token:<token>@<host>/<owner>/<repo>.git
-# Existing checkout — repoint origin, then pull/push:
-git -C <dir> remote set-url origin https://x-access-token:<token>@<host>/<owner>/<repo>.git
-git -C <dir> push origin <branch>
-```
+For a new checkout, run `greenlight repo clone --app <id> [--dir <dir>]`, or call
+`getRepoAccess({ app_id })` and run its `clone_command` as returned. For an existing checkout,
+set `origin` to the returned `authenticated_clone_url`, then push your feature branch. Both
+forms include the credential, so keep them out of logs and messages.
 
 Refresh the token if your session runs past its `expires_at` (~1 hour): `greenlight repo refresh
 --app <id> [--dir <dir>]` mints a fresh one and re-points `origin` on the existing checkout in a
