@@ -379,7 +379,8 @@ The standard new-app loop:
 5. **Open the PR** with `createPullRequest` or `greenlight pr open` — after the user has seen the
    change working locally (_Show your work_) and **after** your head branch is pushed (pass `app_id`
    and that branch). Do this through Greenlight, never with `gh` or the GitHub API (see _Source
-   control_ below).
+   control_ below). If it is refused with `scm.branch_behind`, the branch is behind `main`: merge
+   `origin/main` in, push, and open it again.
 6. **Wait, then merge.** Poll `getPipelineRun` (`greenlight pipeline --pr <n> --wait`) with
    `pull_request_number` and `wait: true`. Once it returns `passed`, take its `commit_sha` and merge
    through Greenlight with `mergePullRequest({ app_id, pull_request_number, expected_head_sha:
@@ -902,6 +903,9 @@ and route. The contract (some items pipeline-enforced, others recommended):
   Keep deps in their own layer (copy lockfiles and install _before_ copying source) so an unchanged
   dependency set stays cached across builds.
 
+- **The framework is your choice.** The org's or the user's own guidance on the stack comes first.
+  With none, pick what fits the app. Next.js is fine to use; be aware that its builds take longer
+  than most, so each change takes longer to go live.
 - **Expose port 8080** and bind to it (`PORT` is injected; read it). No privileged ports like `80`
   or `443`.
 - **Sizing compute.** Every app namespace has a `ResourceQuota` ceiling you neither set nor see —
