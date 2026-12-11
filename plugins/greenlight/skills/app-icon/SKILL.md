@@ -42,24 +42,66 @@ shows beside the tile and that a `<text>` element renders blank, and offer a sym
 Never draw the company's logo or another product's mark into the app icon. The core skill's rule
 on brand marks applies here too.
 
-## The recipe
+## Pick the symbol
 
-- **Canvas.** `viewBox="0 0 512 512"` with `width="512" height="512"`.
+The symbol is what tells this app apart from the others in the list, so choose it before you
+draw anything.
+
+1. Write down three concrete objects the app's users handle: an expense tracker deals in
+   receipts, cards and invoices; a delivery scheduler in trucks, packages and routes.
+2. Pick the one a stranger would recognise fastest at 40px. A physical object beats an idea.
+3. Avoid symbols that fit every app: a gear, a bar chart, a dashboard grid, a lightning bolt,
+   sparkles, a rocket, a lightbulb, a star, a house or a globe. Use one only when the app is
+   literally about that thing (a sparkle for an AI assistant is still too generic).
+
+## Take the symbol from Lucide
+
+Do not draw the symbol path by path. Hand-plotted coordinates come out lopsided, off-centre and
+uneven in weight, which is most of what makes an icon look amateur. Take it from
+[Lucide](https://lucide.dev/icons), the icon set the Greenlight dashboard itself uses, so the tile
+matches the icons around it. Lucide is ISC-licensed; keep its licence comment in the file.
+
+1. Find a name. Fetch `https://unpkg.com/lucide-static@latest/tags.json` (follow redirects, for
+   example `curl -sL`): it maps every icon name to search keywords. Search it for your object and
+   its synonyms, and read the candidates' names.
+2. Fetch the icon: `https://unpkg.com/lucide-static@latest/icons/<name>.svg`. It is drawn on a
+   24-unit grid with a 2-unit round stroke.
+3. Copy the elements inside its `<svg>` (the `<path>`, `<circle>`, `<rect>` and `<line>` lines)
+   into the template below, with the licence comment from the top of the file. Do not copy the
+   outer `<svg>` element. If an element says `currentColor`, write `#ffffff` (the symbol colour)
+   instead: there is no CSS colour to inherit, so `currentColor` draws black.
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- @license lucide-static vX.Y.Z - ISC -->
+  <rect width="512" height="512" fill="BRAND"/>
+  <g transform="translate(88 88) scale(14)" fill="none" stroke="#ffffff" stroke-width="2"
+     stroke-linecap="round" stroke-linejoin="round">
+    <!-- the Lucide icon's elements go here -->
+  </g>
+</svg>
+```
+
+The `translate(88 88) scale(14)` puts Lucide's 24-unit grid in the middle 336 units of the tile,
+so the symbol covers a bit over half the side and stays clear of the rounded corners. Keep those
+numbers: they are what makes every app's icon sit at the same size and weight.
+
+To combine two Lucide icons (a document with a check mark, say), first look for a Lucide icon that
+already does it (`file-check`, `calendar-clock`, `shield-user`); there usually is one. If Lucide is
+unreachable, draw the symbol yourself in the same `<g>`: work on the 24-unit grid, keep within
+units 2 to 22, use simple primitives (`<rect rx="2">`, `<circle>`, `<line>`, short paths), and make
+it symmetric where the object is.
+
+## The rest of the recipe
+
 - **Background.** One `<rect width="512" height="512">` filling the whole square: no rounded
   corners (`rx`), no margin, no frame. A solid colour, or a subtle two-stop gradient of the same
   hue. Never transparent: the tile shows a neutral card colour through, which reads as a gap.
-- **One symbol.** A single simple picture of what the app does: a receipt for expenses, a calendar
-  for scheduling, a truck for deliveries, a shield for access reviews. The symbol is what tells
-  apps apart in a list, so make it specific to this app, not a generic shape.
-- **Size and position.** Centre the symbol and make it about 55 to 60% of the side (roughly 280 to
-  300 units). Keep everything inside the middle 70% (units 77 to 435) so the rounded corners never
-  clip it.
-- **Line weight.** Draw it like the dashboard's own icons: outlines with `fill="none"`,
-  `stroke-width` 28 to 40, `stroke-linecap="round"` and `stroke-linejoin="round"`, or solid filled
-  shapes. Pick one style; do not mix them. At 40px, a 32-unit stroke is 2.5px.
-- **Colour.** Two colours, three at most: the background, the symbol, and one optional accent.
-  The symbol needs strong contrast with the background (at least 4.5:1). White on a mid-to-dark
-  background is the safe default.
+- **Colour.** White symbol on the brand colour is the default. The symbol needs strong contrast
+  with the background (at least 4.5:1). One accent colour on part of the symbol is allowed; more
+  than that turns to noise at 40px.
+- **Weight.** Keep `stroke-width="2"` inside the scaled group (28 units on the canvas). Do not mix
+  filled shapes with outlines.
 
 ## Don't
 
@@ -85,9 +127,18 @@ succeeds and the reason is recorded.
 
 ## Look at it before you commit
 
-Save this page as a scratch file at the repo root (for example `icon-preview.html`; do not commit
-it), open it in a browser as a file (`file://`), and look at the icon at real size in both themes.
-App dev servers usually do not serve the `.greenlight/` folder, so open the file directly:
+Render the icon at tile size and look at the pictures yourself; do not judge it from the SVG
+source. From the repo root:
+
+```bash
+npx --yes sharp-cli@6 -i .greenlight/icon.svg -o icon-40.png resize 40 40
+npx --yes sharp-cli@6 -i .greenlight/icon.svg -o icon-64.png resize 64 64
+```
+
+`sharp` is the library Greenlight uses to convert the icon at deploy, so what you see is what the
+dashboard shows. Open both PNG files as images, then delete them (do not commit them). If you
+cannot run `npx` or view images, save this page as a scratch file at the repo root (for example
+`icon-preview.html`; do not commit it) and open it in a browser as a file (`file://`):
 
 ```html
 <!doctype html>
@@ -121,23 +172,26 @@ App dev servers usually do not serve the `.greenlight/` folder, so open the file
 
 Check, and fix anything that fails:
 
-- At 40px, can you tell what the app does from the symbol alone?
-- Do the rounded corners clip anything?
-- Is the symbol centred and filling about half the tile?
-- Does it hold up on both the light and the dark background?
+- At 40px, can you tell what the app does from the symbol alone? If not, go back to _Pick the
+  symbol_ and choose a more concrete object. Do not add detail to rescue a weak symbol.
+- Is the symbol centred, about half the tile, and clear of the corners?
+- Do any lines blur together? Pick a simpler Lucide icon.
 
 Show the user the 64px version along with the app itself (the core skill's _Show your work_).
 
 ## Example
 
-An expense tracker on a green brand colour, a white receipt drawn with round strokes:
+An expense tracker on a green brand colour, using Lucide's `receipt`:
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- @license lucide-static v1.90.0 - ISC -->
   <rect width="512" height="512" fill="#0f6b45"/>
-  <g fill="none" stroke="#ffffff" stroke-width="32" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M156 116h200v280l-40-24-40 24-40-24-40 24-40-24z"/>
-    <path d="M206 196h100M206 256h100M206 316h60"/>
+  <g transform="translate(88 88) scale(14)" fill="none" stroke="#ffffff" stroke-width="2"
+     stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 17V7"/>
+    <path d="M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8"/>
+    <path d="M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z"/>
   </g>
 </svg>
 ```
