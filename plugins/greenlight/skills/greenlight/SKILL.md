@@ -821,7 +821,8 @@ const pool = new Pool({ connectionString: url.toString() });
 
 Do not add an `ssl` object, read `DATABASE_SERVER_CA_CERT` yourself, set
 `rejectUnauthorized: false`, or pin a `servername`. On Azure the string carries
-`sslmode=require`; pass it unchanged.
+`sslmode=require`; on AWS it carries `sslmode=verify-full&sslrootcert=/etc/greenlight/db-server-ca.pem`
+with the region's RDS roots mounted there. On both, pass it unchanged.
 
 **Blob access is a focused Skill.** When the manifest declares `kind: blob`, read the bundled
 [storage skill](../storage/SKILL.md) in full before writing object I/O. It owns the copy-in client,
