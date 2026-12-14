@@ -17502,6 +17502,9 @@ var EXPIRY_SKEW_MS = 90 * 1e3;
 async function getAccessToken(apiBase, opts = {}) {
   const override = process.env["GREENLIGHT_CLI_TOKEN"];
   if (override) return override;
+  return storedAccessToken(apiBase, opts);
+}
+async function storedAccessToken(apiBase, opts = {}) {
   const record2 = loadOAuthRecord(apiBase);
   const accessToken = record2.tokens?.access_token;
   if (!accessToken) throw notSignedInError();
@@ -17514,12 +17517,28 @@ function nearExpiry(record2) {
   return record2.tokensSavedAt + expiresIn * 1e3 - EXPIRY_SKEW_MS <= Date.now();
 }
 async function refresh(apiBase, record2) {
+  const next = await refreshGrant(apiBase, record2);
+  if (next === void 0) {
+    const peer = loadOAuthRecord(apiBase).tokens;
+    if (peer?.access_token && peer.refresh_token !== record2.tokens?.refresh_token) {
+      return peer.access_token;
+    }
+    throw sessionExpiredError();
+  }
+  return commitRefreshedTokens(apiBase, record2.tokens, next).access_token;
+}
+async function refreshOwnPair(apiBase, record2) {
+  const next = await refreshGrant(apiBase, record2);
+  if (next === void 0) throw sessionExpiredError();
+  commitRefreshedTokens(apiBase, record2.tokens, next);
+  return next;
+}
+async function refreshGrant(apiBase, record2) {
   const refreshToken = record2.tokens?.refresh_token;
   if (!refreshToken || !record2.client) throw sessionExpiredError();
-  let next;
   try {
     const info = await discoverOAuthServerInfo(apiBase);
-    next = await refreshAuthorization(info.authorizationServerUrl, {
+    return await refreshAuthorization(info.authorizationServerUrl, {
       metadata: info.authorizationServerMetadata,
       clientInformation: record2.client,
       refreshToken
@@ -17535,11 +17554,8 @@ async function refresh(apiBase, record2) {
     if (isServerFault(err)) {
       throw new CliError("Greenlight could not refresh your session right now. Retry in a moment.");
     }
-    const peer = loadOAuthRecord(apiBase).tokens;
-    if (peer?.access_token && peer.refresh_token !== refreshToken) return peer.access_token;
-    throw sessionExpiredError();
+    return void 0;
   }
-  return commitRefreshedTokens(apiBase, record2.tokens, next).access_token;
 }
 function isServerFault(err) {
   if (!(err instanceof Error)) return false;
@@ -17620,6 +17636,7 @@ function parseEnvFile(path) {
 }
 function formatSummary(contract) {
   const lines = [];
+  if (contract.ai_granted === true) lines.push("  ai: live (AI key)");
   for (const i of contract.integrations ?? []) {
     lines.push(`  ${credentialName(i)}: ${INTEGRATION_LABEL[i.local] ?? i.local}`);
   }
@@ -17656,7 +17673,8 @@ function parseRunContract(body) {
     expires_at: expiresAt,
     env,
     integrations: asIntegrations(record2["integrations"]),
-    resources: asResources(record2["resources"])
+    resources: asResources(record2["resources"]),
+    ai_granted: record2["ai_granted"] === true
   };
 }
 function asIntegrations(value) {
@@ -17883,6 +17901,26 @@ async function cmdRun(apiBase, opts, devCommand) {
     };
     if (mintedExpiresAt && new Date(mintedExpiresAt) < new Date(contract.expires_at)) {
       contract.expires_at = mintedExpiresAt;
+    }
+  }
+  if (contract.ai_granted === true && opts.appId !== void 0) {
+    const minted = await jsonRequest("POST", `${apiBase}/api/cli/ai-key`, {
+      token,
+      body: { app_id: opts.appId }
+    });
+    ensureOk(minted, "Could not mint the local AI key");
+    const aiKey = readString(minted.body, "ai_key");
+    const aiExpiresAt = readString(minted.body, "expires_at");
+    if (aiKey === void 0) {
+      throw new CliError("AI-key response is malformed (missing ai_key).");
+    }
+    contract.env = {
+      ...contract.env,
+      GREENLIGHT_AI_KEY: aiKey,
+      GREENLIGHT_AI_BASE_URL: `${apiBase}/ai`
+    };
+    if (aiExpiresAt && new Date(aiExpiresAt) < new Date(contract.expires_at)) {
+      contract.expires_at = aiExpiresAt;
     }
   }
   const userEnv = { ...opts.envFile ? parseEnvFile(opts.envFile) : {}, ...opts.env };
@@ -18868,7 +18906,7 @@ var AUTH_COMMANDS = [
     "Sign in \u2014 your browser first, else a code. Returns quickly; safe to re-run."
   ],
   ["whoami", "Show the signed-in identity."],
-  ["logout", "Remove the stored CLI credentials."]
+  ["logout", "End this sign-in on Greenlight, then remove the stored CLI credentials."]
 ];
 var LOCAL_COMMANDS = [
   [
@@ -19004,16 +19042,90 @@ function clearPending(apiBase) {
 }
 
 // packages/cli/src/commands/logout.ts
-function cmdLogout(apiBase) {
-  withAuthLock(
+var LOGOUT_TIMEOUT_MS = 1e4;
+async function cmdLogout(apiBase) {
+  const record2 = loadOAuthRecord(apiBase);
+  const ending = record2.tokens?.access_token !== void 0 ? record2 : void 0;
+  const server = ending ? await endSignInOnServer(apiBase, ending) : void 0;
+  const signIn = signInOf(ending?.tokens);
+  const removed = withAuthLock(
     apiBase,
     () => {
-      clearOAuthRecord(apiBase);
-      clearPending(apiBase);
+      let cleared = false;
+      updateOAuthRecord(apiBase, (current) => {
+        if (current.tokens !== void 0 && !server?.pairs.some((p) => sameTokens(current.tokens, p)) && (signIn === void 0 || signInOf(current.tokens) !== signIn)) {
+          return current;
+        }
+        cleared = true;
+        return void 0;
+      });
+      if (cleared) clearPending(apiBase);
+      return cleared;
     },
     note
   );
-  note("Logged out \u2014 the CLI credential was removed from this machine.");
+  if (server === void 0) {
+    note("Logged out. There was no CLI credential on this machine.");
+    return;
+  }
+  const kept = removed ? "" : " A newer sign-in finished on this machine while logging out and was kept; run `greenlight logout` again to end it.";
+  switch (server.outcome) {
+    case "ended":
+    case "already_ended":
+      note(
+        removed ? "Logged out. Greenlight ended this sign-in, and its credential was removed from this machine." : `Greenlight ended the earlier sign-in.${kept}`
+      );
+      return;
+    case "unconfirmed":
+      note(
+        "Greenlight would not refresh the earlier sign-in, so logout could not confirm it ended. To check, open Settings \u2192 Plugin sign-ins in the Greenlight dashboard." + kept
+      );
+      return;
+    case "unreachable":
+      note(
+        "Logged out on this machine, but Greenlight could not be reached to end the sign-in. To end it, open Settings \u2192 Plugin sign-ins in the Greenlight dashboard." + kept
+      );
+  }
+}
+async function endSignInOnServer(apiBase, record2) {
+  const pairs = record2.tokens ? [record2.tokens] : [];
+  const post = async (token) => (await jsonRequest("POST", `${apiBase}/api/cli/logout`, {
+    token,
+    timeoutMs: LOGOUT_TIMEOUT_MS
+  })).status;
+  const outcomeOf = (status) => status === 204 ? "ended" : status === 401 ? "already_ended" : "unreachable";
+  try {
+    const status = await post(record2.tokens?.access_token ?? "");
+    if (status !== 401) return { outcome: outcomeOf(status), pairs };
+    const live = await liveTokensOf(apiBase, record2);
+    if (typeof live === "string") return { outcome: live, pairs };
+    pairs.push(live);
+    return { outcome: outcomeOf(await post(live.access_token)), pairs };
+  } catch {
+    return { outcome: "unreachable", pairs };
+  }
+}
+async function liveTokensOf(apiBase, record2) {
+  try {
+    return await refreshOwnPair(apiBase, record2);
+  } catch (err) {
+    if (!(err instanceof CliError) || err.code !== "auth.session_expired") throw err;
+  }
+  const stored = loadOAuthRecord(apiBase).tokens;
+  if (stored === void 0 || sameTokens(stored, record2.tokens)) return "already_ended";
+  const signIn = signInOf(record2.tokens);
+  return signIn !== void 0 && signInOf(stored) === signIn ? stored : "unconfirmed";
+}
+function signInOf(tokens) {
+  const payload = tokens?.access_token.split(".")[1];
+  if (payload === void 0) return void 0;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    const id = claims?.session_id;
+    return typeof id === "string" && id.length > 0 ? id : void 0;
+  } catch {
+    return void 0;
+  }
 }
 
 // packages/cli/src/commands/observe-hook.ts
@@ -21086,7 +21198,7 @@ async function main(argv) {
         });
       }
     } else if (command === "whoami") await cmdWhoami(apiBase);
-    else cmdLogout(apiBase);
+    else await cmdLogout(apiBase);
     return 0;
   }
   if (command === "doctor") return cmdDoctor(resolveApiBase());
