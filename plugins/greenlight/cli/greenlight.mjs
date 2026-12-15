@@ -20459,17 +20459,17 @@ var LaunchUnavailable = class extends Error {
 };
 async function runLoopbackFlow(apiBase, flow) {
   const { timeoutMs } = flow;
-  const deadlineAt = Date.now() + timeoutMs;
+  const loginAbort = new AbortController();
   let deadlineTimer;
   const deadline = new Promise((_, reject) => {
-    deadlineTimer = setTimeout(() => reject(loginTimedOut()), timeoutMs);
+    deadlineTimer = setTimeout(() => {
+      const error2 = loginTimedOut();
+      reject(error2);
+      loginAbort.abort(error2);
+    }, timeoutMs);
   });
-  if (deadlineTimer && typeof deadlineTimer.unref === "function") deadlineTimer.unref();
-  const fetchWithDeadline = (input, init) => {
-    const remaining = deadlineAt - Date.now();
-    if (remaining <= 0) return Promise.reject(loginTimedOut());
-    return fetch(input, { ...init, signal: AbortSignal.timeout(remaining) });
-  };
+  deadlineTimer?.unref();
+  const fetchWithDeadline = (input, init) => fetch(input, { ...init, signal: loginAbort.signal });
   let abortForLaunch;
   const launchGate = new Promise((_, reject) => {
     abortForLaunch = reject;
@@ -20521,10 +20521,6 @@ async function runLoopbackFlow(apiBase, flow) {
       if (finished !== "AUTHORIZED") throw new CliError("OAuth authorization did not complete.");
       commitCredential(apiBase, provider, flow.releasesInflight);
       note(`Signed in to Greenlight. The CLI credential is stored in ${credentialStoreLabel()}.`);
-    } catch (err) {
-      if (err instanceof LaunchUnavailable) throw err;
-      if (!(err instanceof CliError) && Date.now() >= deadlineAt) throw loginTimedOut();
-      throw err;
     } finally {
       clearInterval(heartbeat);
       loopback.close();

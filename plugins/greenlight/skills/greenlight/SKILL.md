@@ -816,13 +816,23 @@ parser):
 ```js
 const url = new URL(process.env.DATABASE_URL);
 if (url.searchParams.get('sslmode') === 'verify-ca') url.searchParams.set('uselibpqcompat', 'true');
-const pool = new Pool({ connectionString: url.toString() });
+const pool = new Pool({ connectionString: url.toString(), max: 5 });
 ```
+
+Keep the pool at `max: 5` or fewer. The install can move the app's connection to its database
+pooler at any time, and 5 is the most one app can hold there without waiting for a connection.
 
 Do not add an `ssl` object, read `DATABASE_SERVER_CA_CERT` yourself, set
 `rejectUnauthorized: false`, or pin a `servername`. On Azure the string carries
 `sslmode=require`; on AWS it carries `sslmode=verify-full&sslrootcert=/etc/greenlight/db-server-ca.pem`
 with the region's RDS roots mounted there. On both, pass it unchanged.
+
+Never ship, bundle or pin a database CA of your own, and never strip or rewrite the TLS parameters
+in `DATABASE_URL`. The host and CA can change when Greenlight moves the app to its database pooler,
+and the CA the app verifies against is always the one Greenlight mounts. An app that verifies
+against its own bundle refuses the pooler's certificate and stops starting. Do not add startup
+settings to the string either (an `options` parameter such as `-c search_path=...`); the pooler
+refuses most of them. Set those with a SQL statement after connecting.
 
 **Blob access is a focused Skill.** When the manifest declares `kind: blob`, read the bundled
 [storage skill](../storage/SKILL.md) in full before writing object I/O. It owns the copy-in client,
