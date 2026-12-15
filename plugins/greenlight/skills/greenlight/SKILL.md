@@ -1101,6 +1101,8 @@ source to work out endpoints, params, and the auth slot yourself, confirm it aga
 (`inspectIntegrationApi` makes one without handing you the credential), and then `knowledgePropose` an integration-scope entry so the next agent doesn't repeat the dig
 (see _Starting from an idea_). Never fall back to hardcoded assumptions baked into this file.
 
+Before sending a file or image through the data proxy, read the integration's `max_request_body_bytes` from `listGrantableIntegrations`; downscale or recompress images above it, since a larger body is refused with `413 validation.body_too_large`.
+
 ### Large data and performance
 
 Before building a list, summary, or chart over data that can grow past a few hundred rows, a CSV
@@ -1233,11 +1235,12 @@ missing, fix it, redeploy, and verify again — loop until the requested behavio
 
 Use these tools together:
 
-- **`curlApp({ app_id, path, method?, headers?, body?, follow_redirects? })` — or `greenlight curl
---app <id> --path <p>` — the default response-level check.** It makes an authenticated request
+- **`curlApp({ app_id, path, method?, headers?, body?, body_base64?, follow_redirects? })` — or
+  `greenlight curl --app <id> --path <p>` — the default response-level check.** It makes an authenticated request
   to the deployed app as you and returns status, headers, body, timing, and whether the request
   reached the app. Use it to assert the exact API or server behavior requested; request headers and
-  bodies on the CLI come from `--headers-file` / `--body-file` (`-` for stdin), never argv.
+  bodies on the CLI come from `--headers-file` / `--body-file` (`-` for stdin), never argv. Send a
+  binary body (a PDF, an image) to `curlApp` as `body_base64`; the CLI sends a file's exact bytes.
   The body is capped at 256 KiB and `truncated: true` says it was cut: use `curlApp` for API routes,
   and a browser session (below) for whole-page HTML, because a large page will be truncated.
   Platform admins may use `as_user` / `--as-user` to reproduce another same-org user's view; the

@@ -17139,12 +17139,6 @@ function stripOneTrailingNewline(value) {
 
 // packages/cli/src/commands/curl.ts
 var HEADERS_FILE_FIELD = "__headers_file";
-var CURL_PAYLOAD = {
-  field: "body",
-  fileFlag: "body-file",
-  required: false,
-  describe: "HTTP request body."
-};
 var CURL_FLAGS = {
   app: {
     field: "app_id",
@@ -17197,11 +17191,65 @@ async function cmdCurl(apiBase, args, global, deps = {}) {
   if (typeof headersFile === "string") {
     input["headers"] = readHeadersFile(headersFile, deps.readHeadersFile);
   }
-  Object.assign(input, await resolvePayload(parsed, CURL_PAYLOAD, deps));
+  Object.assign(input, encodeBody(await readBody(parsed[payloadFileField()], deps)));
   delete input[payloadFileField()];
   const result = await callTool(apiBase, WORKFLOW_TOOLS.curl, input, { debug: global.debug });
+  if (result.isError && input["body_base64"] !== void 0 && refusedBase64(result)) {
+    throw binaryUnsupportedError();
+  }
   emit(result.structuredContent);
   return result.isError ? exitCodeForToolError(result.structuredContent) : 0;
+}
+async function readBody(file, deps) {
+  if (file === "-") {
+    const bytes = await (deps.readStdinBytes ?? defaultReadStdinBytes)();
+    return bytes.length > 0 ? bytes : void 0;
+  }
+  if (typeof file !== "string") return void 0;
+  try {
+    return (deps.readFileBytes ?? ((path) => readFileSync4(path)))(file);
+  } catch (cause) {
+    const error2 = new CliError(
+      cause?.code === "ENOENT" ? `No file at '${file}'. Pass --body-file <path> to read a file, or --body-file - to read stdin.` : `Could not read --body-file: ${message(cause)}`,
+      "validation.body_invalid",
+      2
+    );
+    error2.details = { field: "body-file" };
+    throw error2;
+  }
+}
+function encodeBody(bytes) {
+  if (bytes === void 0) return {};
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return { body_base64: Buffer.from(bytes).toString("base64") };
+  }
+  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) {
+    return { body_base64: Buffer.from(bytes).toString("base64") };
+  }
+  return { body: text };
+}
+function refusedBase64(result) {
+  const text = JSON.stringify(result.structuredContent);
+  return /unrecognized key/i.test(text) && text.includes("body_base64");
+}
+function binaryUnsupportedError() {
+  const error2 = new CliError(
+    "This Greenlight install cannot accept binary request bodies yet. Ask your IT admin to upgrade Greenlight, or send a text body.",
+    "validation.body_invalid",
+    2
+  );
+  error2.details = { field: "body-file" };
+  return error2;
+}
+async function defaultReadStdinBytes() {
+  const chunks = [];
+  for await (const chunk of process.stdin) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+  }
+  return Buffer.concat(chunks);
 }
 function readHeadersFile(path, read) {
   let raw;
@@ -19274,7 +19322,7 @@ var CLI_CALLS = /(?:^|[;&|(`]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*((?:node
 var COMMAND_END = /[;&|()`<\n]/;
 var VALUE_FIELDS = {
   envSet: ["value"],
-  curlApp: ["headers", "body"],
+  curlApp: ["headers", "body", "body_base64"],
   inspectIntegrationApi: ["headers", "body", "query"],
   inspectAppDb: ["params"],
   inspectIntegrationDb: ["params"],
