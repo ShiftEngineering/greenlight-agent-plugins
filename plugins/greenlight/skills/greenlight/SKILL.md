@@ -214,6 +214,13 @@ shape, a non-obvious symbol/ID lookup, a data-model quirk — **write it back wi
 into durable context and is how integration Knowledge gets seeded in practice. Propose facts you
 verified by actually calling the API, not assumptions.
 
+**Knowledge carries shapes, never data or secrets.** Every reader of the scope sees an entry, and a
+reviewer should not have to strip anything out. In `body_md` and `rationale`, describe column types,
+ID formats, join keys, enums, error codes and rules. Never include sampled real values or rows,
+identifiers of real records, personal data (names, emails, phone numbers), or secrets, tokens, keys
+and connection strings. Write `customer_id is an 8-digit string` instead of a real id, and
+`Authorization: Bearer <token>` or the env var name instead of a token.
+
 **Look at real data before you write code against it.** Four MCP tools run inside Greenlight against
 the vaulted credential and hand you only the result, never the credential:
 

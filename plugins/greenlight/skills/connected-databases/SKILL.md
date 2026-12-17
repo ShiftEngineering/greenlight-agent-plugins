@@ -118,6 +118,8 @@ Query `INFORMATION_SCHEMA.TABLES` and `INFORMATION_SCHEMA.COLUMNS` there, or thr
 `/query` route from a running app. Elevated metadata views
 may be denied; fall back to `sys.partitions` or `INFORMATION_SCHEMA`. Confirm assumptions against a
 real call, then use `knowledgePropose` to preserve verified schema, naming, and query patterns.
+Propose the shape (column types, key formats, joins), never sampled rows, real record ids, personal
+data or connection strings.
 
 The gateway works under `greenlight run` in both app and user modes; use user mode to explore a
 schema before an app exists.

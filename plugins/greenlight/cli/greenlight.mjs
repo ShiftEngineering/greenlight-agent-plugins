@@ -3728,7 +3728,7 @@ var require_schemes = __commonJS({
       urnComponent.nss = (uuidComponent.uuid || "").toLowerCase();
       return urnComponent;
     }
-    var http = (
+    var http2 = (
       /** @type {SchemeHandler} */
       {
         scheme: "http",
@@ -3741,7 +3741,7 @@ var require_schemes = __commonJS({
       /** @type {SchemeHandler} */
       {
         scheme: "https",
-        domainHost: http.domainHost,
+        domainHost: http2.domainHost,
         parse: httpParse,
         serialize: httpSerialize
       }
@@ -3785,7 +3785,7 @@ var require_schemes = __commonJS({
     var SCHEMES = (
       /** @type {Record<SchemeName, SchemeHandler>} */
       {
-        http,
+        http: http2,
         https,
         ws,
         wss,
@@ -18688,7 +18688,7 @@ var MCP_COMMANDS = {
         field: "rationale",
         type: "string",
         required: true,
-        describe: "Why this helps future sessions."
+        describe: "Why this helps future sessions. No real values, record ids, personal data or secrets."
       },
       "base-version": {
         field: "base_version",
@@ -18701,7 +18701,7 @@ var MCP_COMMANDS = {
       displayName: "body",
       fileFlag: "body-file",
       required: true,
-      describe: "Markdown proposal body."
+      describe: "Markdown proposal body. Describe shapes, patterns and rules; never sampled values, real record ids, personal data or secrets."
     },
     validate: validateKnowledgeParent
   },
@@ -21109,6 +21109,33 @@ function isHttpUrl(value) {
   }
 }
 
+// packages/cli/src/env-proxy.ts
+import http from "node:http";
+var PROXY_VARIABLES = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"];
+var USE_ENV_PROXY = "--use-env-proxy";
+function nodeAcceptsUseEnvProxy() {
+  const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
+  return major === 22 ? minor >= 21 : major === 24 ? minor >= 5 : major >= 25;
+}
+function useEnvironmentProxy(entry2) {
+  const env = process.env;
+  if (!PROXY_VARIABLES.some((name) => env[name])) return;
+  if (env.NODE_USE_ENV_PROXY !== void 0 || process.execArgv.includes(USE_ENV_PROXY)) return;
+  const node = http;
+  if (typeof node.setGlobalProxyFromEnv === "function") {
+    node.setGlobalProxyFromEnv();
+    return;
+  }
+  if (process.platform === "win32" || !nodeAcceptsUseEnvProxy()) return;
+  process.execve(process.execPath, [
+    process.execPath,
+    USE_ENV_PROXY,
+    ...process.execArgv,
+    entry2,
+    ...process.argv.slice(2)
+  ]);
+}
+
 // packages/cli/src/index.ts
 var SINGLE_WORD_AUTH = /* @__PURE__ */ new Set(["login", "whoami", "logout"]);
 var pairRemovedError = () => new CliError(
@@ -21313,6 +21340,7 @@ var exitFlushed = (code) => {
 var entry = process.argv[1];
 var isMain = entry !== void 0 && import.meta.url === pathToFileURL(entry).href;
 if (isMain) {
+  useEnvironmentProxy(entry);
   main(process.argv.slice(2)).then((code) => exitFlushed(code)).catch((err) => {
     if (err instanceof CliError) {
       renderCliError(err);
