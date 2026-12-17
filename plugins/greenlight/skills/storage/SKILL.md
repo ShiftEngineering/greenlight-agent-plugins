@@ -20,7 +20,9 @@ the app-relay download pattern.
 When the manifest declares `kind: blob`, copy [`storage.ts`](./storage.ts) from this Skill into the
 app (typically `src/storage.ts`). The module is dependency-free (`fetch` + Web Streams). It reads
 `GREENLIGHT_PROXY_URL` and `GREENLIGHT_DATA_KEY` and owns per-segment key encoding so the app never
-hand-builds storage URLs. Do not `fetch` `${GREENLIGHT_PROXY_URL}/storage/...` yourself.
+hand-builds storage URLs. Do not `fetch` `${GREENLIGHT_PROXY_URL}/storage/...` yourself. It uses
+Node's built-in `fetch`, so do not replace the global dispatcher (the npm `undici` package's
+`setGlobalDispatcher`) in an app that copies it in.
 
 If you fetched this Skill via `getBuilderSkill` / `greenlight skill show` and `storage.ts` is not
 beside the markdown, copy it from the installed plugin at `skills/storage/storage.ts` —

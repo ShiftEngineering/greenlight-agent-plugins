@@ -18330,6 +18330,51 @@ var MCP_COMMANDS = {
       }
     }
   },
+  "ai status": {
+    tool: "getAiAccess",
+    summary: "Show an app's AI access: its grant, any open request, and the model aliases it may ask for.",
+    flags: { app: appRequired }
+  },
+  "ai request": {
+    tool: "requestAiAccess",
+    summary: "Ask IT to let an app call models through the AI gateway (always reviewed by IT).",
+    flags: {
+      app: appRequired,
+      capability: {
+        field: "capability",
+        type: "enum",
+        required: true,
+        enumValues: ["chat", "responses", "embeddings", "tool_calls", "json_schema"],
+        describe: "What the app does with the model."
+      },
+      alias: {
+        field: "model_aliases",
+        type: "string",
+        required: true,
+        repeated: true,
+        describe: "A model alias from `ai status`; repeat for several."
+      },
+      usage: {
+        field: "usage",
+        type: "enum",
+        required: true,
+        enumValues: ["interactive_user_request", "background_job"],
+        describe: "Whether a signed-in person waits for the answer, or background work calls it."
+      },
+      "data-class": {
+        field: "data_classes",
+        type: "string",
+        repeated: true,
+        describe: "A class of data sent to the model (internal, confidential); repeat for several."
+      },
+      reason: {
+        field: "reason",
+        type: "string",
+        required: true,
+        describe: "What the app uses the model for, shown to IT. Never include a credential."
+      }
+    }
+  },
   "env list": {
     tool: "envList",
     summary: "Read an app's env contract (values withheld unless --reveal; sensitive always withheld).",
