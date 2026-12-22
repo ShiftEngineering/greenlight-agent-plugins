@@ -1,6 +1,6 @@
 ---
 name: user-passthrough
-description: Builds app features that act as the signed-in person in another system through Greenlight's user passthrough integrations (Microsoft Graph, Microsoft Fabric, Power BI semantic models, Box and others with auth_category user-delegated). Use when a Greenlight-governed app reads or writes a person's own mail, files, calendar, workspace or warehouse data, handles 401 proxy.user_connection_required or a connect_url, shows a Connect button, runs scheduled work on a person's behalf, or decides between acting as the person and acting as the app.
+description: Builds app features that act as the signed-in person in another system through Greenlight's user passthrough integrations (Microsoft Graph, Microsoft Fabric, Power BI semantic models, Box, Google Workspace with domain-wide delegation, and others with auth_category user-delegated). Use when a Greenlight-governed app reads or writes a person's own mail, files, calendar, workspace or warehouse data, handles 401 proxy.user_connection_required or a connect_url, shows a Connect button, runs scheduled work on a person's behalf, or decides between acting as the person and acting as the app.
 user-invocable: false
 ---
 
@@ -20,6 +20,9 @@ service identity, so the upstream sees that person and applies their own permiss
 - **Microsoft Fabric** — the REST API and the API for GraphQL under the person's workspace role.
 - **Power BI semantic models** — DAX with the model's row-level security.
 - **Box** — files and folders the person can open, with no connect step.
+- **Google Workspace with domain-wide delegation** — Gmail, Calendar and Drive as the person,
+  with no connect step. It lists as a service identity: a call with no actor token runs as the
+  service account itself, never as a person.
 - **Any other per-user OAuth integration** IT registers, including a custom one.
 - **A Fabric Warehouse connected database** — SQL as the person; the
   [connected-databases skill](../connected-databases/SKILL.md) covers its `/query` route.
@@ -69,7 +72,8 @@ writing calls.
    calls. Only on a user passthrough integration the app is granted, only for people who have used
    the app (there is no token for anyone else), and one person's token only for that person's
    work; rule 5 still holds. The proxy runs such a call as the person while they are still active,
-   still have access to the app, and are connected, up to ninety days after their last visit.
+   still have access to the app, and are connected (Box and Google Workspace have no connection
+   to check), up to ninety days after their last visit.
    - `401 proxy.user_connection_required` or `401 proxy.actor_token_invalid` on a scheduled call:
      pause that person's schedule, tell them in the app, and resume after their next visit with
      the newer token it brings. Never open `connect_url` for them.

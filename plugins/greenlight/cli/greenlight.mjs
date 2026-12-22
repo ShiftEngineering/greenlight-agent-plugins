@@ -7311,8 +7311,16 @@ var CliError = class extends Error {
   }
   /** Optional `details` for the error envelope (e.g. the offending field). */
   details;
+  /** The server's request id, when the failure came back from the control plane. */
+  requestId;
 };
-var notSignedInError = () => new CliError("Not signed in. Run `greenlight login`.", "auth.not_signed_in", 3);
+var notSignedInError = () => {
+  const err = new CliError("Not signed in. Run `greenlight login`.", "auth.not_signed_in", 3);
+  err.details = {
+    next_steps: "Run `greenlight login` and follow its output. It signs in through the person\u2019s own browser, or prints a URL and a code for them to approve in a browser already signed in to Greenlight; then run `greenlight login` again."
+  };
+  return err;
+};
 var sessionExpiredError = () => new CliError("Session expired or revoked. Run `greenlight login`.", "auth.session_expired", 3);
 var forbiddenError = (message2) => new CliError(message2, "auth.forbidden", 3);
 
@@ -7474,7 +7482,7 @@ function renderCliError(err) {
     code: err.code,
     message: err.message,
     ...err.details !== void 0 ? { details: err.details } : {},
-    request_id: localRequestId()
+    request_id: err.requestId ?? localRequestId()
   });
 }
 function exitCodeForToolError(structuredContent) {
@@ -20263,6 +20271,34 @@ function describeFetchError(err) {
   }
   return String(err);
 }
+function ensureOk(res, context) {
+  const serverRequestId = readString(res.body, "request_id");
+  const withServerId = (err) => {
+    if (serverRequestId !== void 0) err.requestId = serverRequestId;
+    return err;
+  };
+  if (res.status === 401) throw withServerId(sessionExpiredError());
+  if (res.status === 403) {
+    const message2 = readString(res.body, "message") ?? "You are not an owner or editor of this app.";
+    const nextSteps = readString(res.body, "next_steps");
+    throw withServerId(
+      forbiddenError(nextSteps === void 0 ? message2 : `${message2} ${nextSteps}`)
+    );
+  }
+  if (res.status !== 200) {
+    const msg = readString(res.body, "message") ?? `HTTP ${res.status}`;
+    const code = readString(res.body, "code");
+    const err = new CliError(
+      `${context}: ${msg}`,
+      code ?? "cli.error",
+      exitCodeForToolError({ code: code ?? "" })
+    );
+    const details = res.body?.["details"];
+    if (details !== void 0) err.details = details;
+    withServerId(err);
+    throw err;
+  }
+}
 
 // packages/cli/src/oauth/session.ts
 var EXPIRY_SKEW_MS = 90 * 1e3;
@@ -20609,26 +20645,6 @@ var RUN_FLAGS = {
     describe: "Pick one injected credential, as <integration>~<credential>, when you hold two of one integration (repeatable)."
   }
 };
-function ensureOk(res, context) {
-  if (res.status === 401) throw sessionExpiredError();
-  if (res.status === 403) {
-    const message2 = readString(res.body, "message") ?? "You are not an owner or editor of this app.";
-    const nextSteps = readString(res.body, "next_steps");
-    throw forbiddenError(nextSteps === void 0 ? message2 : `${message2} ${nextSteps}`);
-  }
-  if (res.status !== 200) {
-    const msg = readString(res.body, "message") ?? `HTTP ${res.status}`;
-    const code = readString(res.body, "code");
-    const err = new CliError(
-      `${context}: ${msg}`,
-      code ?? "cli.error",
-      exitCodeForToolError({ code: code ?? "" })
-    );
-    const details = res.body?.["details"];
-    if (details !== void 0) err.details = details;
-    throw err;
-  }
-}
 async function cmdRun(apiBase, opts, devCommand) {
   if (devCommand.length === 0) {
     throw new CliError(
@@ -21691,7 +21707,7 @@ var LOCAL_FLAG_HELP = {
     flags: RUN_FLAGS
   },
   login: {
-    summary: "Sign in. Tries your own default browser first \u2014 a browser already signed in to Greenlight finishes in seconds with nothing to type \u2014 and otherwise prints an approval URL and a code and returns right away. Approve the code \u2014 call approveCliSession({ code }) if the Greenlight MCP tools are connected, or have a person enter it at the printed URL in a browser already signed in to Greenlight \u2014 then run `greenlight login` again to collect the credential. The code expires 10 minutes after it is printed. Re-running resumes the same request while it is still pending, and starts a fresh sign-in once it has expired. --loopback is the browser-only flow for a human signing in on this machine: no code fallback, and it waits up to five minutes.",
+    summary: "Sign in. Tries your own default browser first \u2014 a browser already signed in to Greenlight finishes in seconds with nothing to type \u2014 and otherwise prints an approval URL and a code and returns right away. A person approves the code by entering it at the printed URL in a browser already signed in to Greenlight; an agent hands them both and never approves it itself. Then run `greenlight login` again to collect the credential. The code expires 10 minutes after it is printed. Re-running resumes the same request while it is still pending, and starts a fresh sign-in once it has expired. --loopback is the browser-only flow for a human signing in on this machine: no code fallback, and it waits up to five minutes.",
     flags: LOGIN_FLAGS
   },
   preview: { summary: "Emit a single-use preview URL for the app.", flags: PREVIEW_FLAGS },
@@ -23430,11 +23446,10 @@ function approvalPendingError(pending, browserOpened) {
     approval_url: pending.approvalUrl,
     expires_at: new Date(pending.expiresAt).toISOString(),
     next_steps: [
-      `If the Greenlight MCP tools are connected, call approveCliSession({ code: "${pending.code}" }).`,
       ...browserOpened ? [
         "A Greenlight sign-in tab may already be waiting on the person\u2019s screen. It can no longer finish this sign-in \u2014 the code below is the way through."
       ] : [],
-      "If not, give the person this URL and this code:",
+      "Give the person this URL and this code. Only they can approve it:",
       pending.approvalUrl,
       `Type: ${pending.code}`,
       approverHint(pending),
@@ -23786,8 +23801,7 @@ async function cmdSignIn(apiBase, opts = {}, deps = {}) {
 async function cmdWhoami(apiBase) {
   const token = await getAccessToken(apiBase);
   const res = await jsonRequest("GET", `${apiBase}/api/cli/whoami`, { token });
-  if (res.status === 401) throw sessionExpiredError();
-  if (res.status !== 200) throw new CliError(`whoami failed (HTTP ${res.status}).`);
+  ensureOk(res, "whoami failed");
   const scope = asRecord(res.body)["app_scope"];
   emit({
     user_email: readString(res.body, "user_email") ?? null,
