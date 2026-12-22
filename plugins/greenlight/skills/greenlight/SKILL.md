@@ -729,26 +729,6 @@ catalogues, offer to ask IT for it:
 This is a different ask from `requestCredentialAccess`, which requests access to something the org
 already connected. This one requests the connection itself.
 
-## AI models
-
-An app calls models only through Greenlight's AI gateway, with `GREENLIGHT_AI_BASE_URL` and
-`GREENLIGHT_AI_KEY` (OpenAI-compatible). Never add a provider API key, an SDK credential, or a
-cloud model role; there is no `greenlight.yml` entry for AI either.
-
-- **Look first** with `getAiAccess({ app_id })` (or `greenlight ai status --app <id>`): whether the
-  gateway is on, the app's grant or pending request, and the aliases it may ask for. Ask for an
-  alias, never a model name.
-- **Ask** with `requestAiAccess({ app_id, capability, model_aliases, usage, data_classes, reason })`
-  (or `greenlight ai request`). `usage` is `interactive_user_request` when a signed-in person's
-  action triggers each call, `background_job` otherwise. Write the reason in the user's terms.
-- **IT approves on the dashboard; no tool approves it.** Keep building meanwhile. Once granted, the
-  next deploy injects the env vars, and `greenlight run --app <id>` injects a short-lived local key.
-- **A `denied` or `revoked` status is IT's answer.** Relay it, and any `decision_note`, to the user and change
-  what the app asks for before requesting again; do not re-file the same request.
-- **Forward `X-Greenlight-Actor-Token`** on calls made for a user (_Preserve user attribution_); an
-  interactive grant refuses a deployed call without it. Under `greenlight run` the local key stands for
-  you, so a missing token there is not an error.
-
 ## Show your work: the local preview loop
 
 Building is a conversation held through the running app. The citizen developer can't read your
@@ -830,9 +810,6 @@ rejects them as reserved.
 | a `grants:` entry for an **injected** integration | that integration's credential, under its own fixed env-var name                    |
 | always (a `web` workload)                         | `PORT`                                                                             |
 | `roles:`                                          | no env var: requests carry `X-User-Roles` — see [app-roles](../app-roles/SKILL.md) |
-
-An AI grant IT approved (_AI models_) adds `GREENLIGHT_AI_KEY` and `GREENLIGHT_AI_BASE_URL`. Nothing in
-the manifest declares it.
 
 **Connect to Postgres with `DATABASE_URL` exactly as injected — it already carries the TLS
 settings.** On GCP it reads `sslmode=verify-ca&sslrootcert=/etc/greenlight/db-server-ca.pem`: the
