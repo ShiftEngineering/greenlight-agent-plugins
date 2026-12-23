@@ -21523,6 +21523,34 @@ var MCP_COMMANDS = {
       }
     }
   },
+  "pr list": {
+    tool: "listPullRequests",
+    summary: "List an app's pull requests, oldest first (cursor-paginated).",
+    flags: {
+      app: appRequired,
+      state: {
+        field: "state",
+        type: "enum",
+        enumValues: ["open", "closed", "merged", "all"],
+        describe: "open (default), closed (not merged), merged, or all."
+      },
+      limit,
+      cursor
+    }
+  },
+  "pr show": {
+    tool: "getPullRequest",
+    summary: "Read one pull request: state, mergeable state and commit subjects.",
+    flags: {
+      app: appRequired,
+      pr: {
+        field: "pull_request_number",
+        type: "number",
+        required: true,
+        describe: "Pull request number."
+      }
+    }
+  },
   share: {
     tool: "addCoOwner",
     summary: "Add an app co-owner by email.",
